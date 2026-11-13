@@ -104,7 +104,7 @@ export default async function CarePage({ searchParams }: PageProps<"/care">) {
           <section className="card p-6">
             <h2 className="heading-md">Your privacy</h2>
             <p className="mt-3 text-sm leading-relaxed text-body">
-              Your conversation with the companion is processed by our AI provider, Anthropic, to reply and to find your match. The
+              Your conversation with the companion is processed by Google&apos;s Gemini API to reply and to find your match. The
               professional sees only a short summary, and only if you choose to share it when booking.
             </p>
           </section>

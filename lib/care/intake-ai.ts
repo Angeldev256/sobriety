@@ -1,18 +1,10 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { SESSION_MODES, SPECIALTIES, SPECIALTY_VALUES } from "@/lib/care/constants";
+import { generateJson, GeminiError, toContents } from "@/lib/care/gemini";
 import type { CareNeeds } from "@/lib/care/matching";
 import { keepOnTopic } from "@/lib/care/topic";
 import type { IntakeMessage } from "@/lib/database.types";
-
-// Haiku 5.5: low cost for an always-on chat. Anthropic has no backup model for Haiku, so a declined
-// message is answered by the safe fallback below instead.
-const MODEL = "claude-haiku-5-5";
-
-let client: Anthropic | null = null;
-const anthropic = () => (client ??= new Anthropic());
 
 const SYSTEM = `You are the recovery companion in Sobriety Tracker, a free app used mostly in Uganda by people recovering from alcohol, drugs (including mairungi/khat and marijuana), betting and tobacco, and by the families who support them.
 
@@ -76,33 +68,93 @@ export type IntakeAssessment = z.infer<typeof AssessmentSchema>;
 
 export class IntakeAiError extends Error {}
 
-const toParams = (messages: IntakeMessage[]): Anthropic.Beta.BetaMessageParam[] =>
-  messages.map((m) => ({ role: m.role, content: m.content }));
+// JSON Schema for Gemini's structured output. It mirrors the zod schemas above, which check the reply again.
+const TURN_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    reply: { type: "string", description: "Your next message to the person." },
+    on_topic: {
+      type: "boolean",
+      description: "False if their last message was outside addiction, recovery and related wellbeing, and you declined it.",
+    },
+    crisis: {
+      type: "boolean",
+      description: "True if the person may be at risk of harm to themselves or others, or describes a medical emergency.",
+    },
+    ready_to_match: {
+      type: "boolean",
+      description: "True once there is enough to match them with a professional, or if they asked to see one.",
+    },
+  },
+  required: ["reply", "on_topic", "crisis", "ready_to_match"],
+};
+
+const ASSESSMENT_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    summary: {
+      type: "string",
+      description:
+        "3 to 6 sentences for the professional, in the third person: main concern, duration and pattern, impact, mental health, withdrawal or medication, past help, goals. No names or identifying details.",
+    },
+    concerns: {
+      type: "array",
+      items: { type: "string" },
+      description: "Up to 5 short phrases naming the person's main concerns, e.g. 'Daily drinking for 3 years'.",
+    },
+    specialties: {
+      type: "array",
+      items: { type: "string", enum: [...SPECIALTY_VALUES] },
+      description: "The specialties that fit their needs, most important first.",
+    },
+    needs_medical_review: {
+      type: "boolean",
+      description:
+        "True if withdrawal symptoms, heavy daily use of alcohol or sedatives, psychosis, or medication questions mean a psychiatrist or psychiatric nurse should be involved.",
+    },
+    severity: { type: "string", enum: ["low", "moderate", "high", "crisis"] },
+    preferred_languages: {
+      type: "array",
+      items: { type: "string" },
+      description: "Languages they want to speak in, e.g. ['Luganda', 'English']. Empty if not mentioned.",
+    },
+    preferred_modes: {
+      type: "array",
+      items: { type: "string", enum: ["chat", "audio", "video"] },
+      description: "Session types they prefer. Empty if not mentioned.",
+    },
+    max_budget_ugx: {
+      type: ["number", "null"],
+      description: "The most they said they can pay per session, in Ugandan shillings, or null if not mentioned.",
+    },
+  },
+  required: ["summary", "concerns", "specialties", "needs_medical_review", "severity", "preferred_languages", "preferred_modes", "max_budget_ugx"],
+};
+
+const DECLINED_REPLY =
+  "I'm sorry, I couldn't respond to that properly. If you're in danger or thinking of harming yourself, please call 999 or 112, or the free Mental Health Uganda helpline on 0800 21 21 21. Otherwise, could you tell me a little more in different words?";
+
+// Only used when the model declined to answer, so a safety message still gets through.
+const DANGER_WORDS = /suicid|kill (myself|me)|self[- ]?harm|overdos|end my life|want to die/i;
 
 /** The companion's next reply in the conversation. */
 export async function nextIntakeTurn(messages: IntakeMessage[]) {
+  const { contents, opening } = toContents(messages);
+  const system = opening ? `${SYSTEM}\n\nYou already opened this conversation with this message, so continue from it:\n${opening}` : SYSTEM;
+
+  let turn: z.infer<typeof TurnSchema> | null;
   try {
-    const res = await anthropic().beta.messages.parse({
-      model: MODEL,
-      max_tokens: 4000,
-      output_config: { effort: "low", format: betaZodOutputFormat(TurnSchema) },
-      system: SYSTEM,
-      messages: toParams(messages),
-    });
-    if (res.stop_reason === "refusal" || !res.parsed_output) {
-      // Never leave someone without a reply: fall back to a safe, supportive message.
-      return {
-        reply:
-          "I'm sorry, I couldn't respond to that properly. If you're in danger or thinking of harming yourself, please call 999 or 112, or the free Mental Health Uganda helpline on 0800 21 21 21. Otherwise, could you tell me a little more in different words?",
-        on_topic: true,
-        crisis: res.stop_reason === "refusal",
-        ready_to_match: false,
-      };
-    }
-    return keepOnTopic(res.parsed_output);
+    turn = await generateJson({ system, contents, schema: TURN_JSON_SCHEMA, zod: TurnSchema, maxOutputTokens: 1000 });
   } catch (error) {
-    throw new IntakeAiError(error instanceof Error ? error.message : "AI request failed");
+    throw new IntakeAiError(error instanceof GeminiError ? error.message : "AI request failed");
   }
+
+  if (!turn) {
+    // Never leave someone without a reply: a declined or unreadable answer gets a safe message.
+    const last = messages[messages.length - 1];
+    return { reply: DECLINED_REPLY, on_topic: true, crisis: Boolean(last && DANGER_WORDS.test(last.content)), ready_to_match: false };
+  }
+  return keepOnTopic(turn);
 }
 
 const SPECIALTY_GUIDE = SPECIALTIES.map((s) => `${s.value}: ${s.label}`).join("; ");
@@ -111,23 +163,24 @@ const MODE_GUIDE = SESSION_MODES.map((m) => `${m.value}: ${m.label}`).join("; ")
 /** A structured assessment of the whole conversation, used for matching and (if shared) by the professional. */
 export async function assessIntake(messages: IntakeMessage[]): Promise<IntakeAssessment> {
   const transcript = messages.map((m) => `${m.role === "user" ? "Person" : "Assistant"}: ${m.content}`).join("\n\n");
+  let result: IntakeAssessment | null;
   try {
-    const res = await anthropic().beta.messages.parse({
-      model: MODEL,
-      max_tokens: 8000,
-      output_config: { effort: "medium", format: betaZodOutputFormat(AssessmentSchema) },
+    result = await generateJson({
       system:
         "You summarise intake conversations for a recovery app in Uganda so the person can be matched with a licensed mental health professional. " +
         "Base everything strictly on what the person said; do not invent details. When unsure, choose the more cautious option (for example, flag medical review). " +
         `Specialty codes — ${SPECIALTY_GUIDE}. Session types — ${MODE_GUIDE}.`,
-      messages: [{ role: "user", content: `Here is the intake conversation:\n\n<conversation>\n${transcript}\n</conversation>\n\nAssess it.` }],
+      contents: [{ role: "user", parts: [{ text: `Here is the intake conversation:\n\n<conversation>\n${transcript}\n</conversation>\n\nAssess it.` }] }],
+      schema: ASSESSMENT_JSON_SCHEMA,
+      zod: AssessmentSchema,
+      maxOutputTokens: 2000,
+      temperature: 0.2,
     });
-    if (res.stop_reason === "refusal" || !res.parsed_output) throw new IntakeAiError("The assessment could not be completed.");
-    return res.parsed_output;
   } catch (error) {
-    if (error instanceof IntakeAiError) throw error;
-    throw new IntakeAiError(error instanceof Error ? error.message : "AI request failed");
+    throw new IntakeAiError(error instanceof GeminiError ? error.message : "AI request failed");
   }
+  if (!result) throw new IntakeAiError("The assessment could not be completed.");
+  return result;
 }
 
 /** Turns a stored assessment (JSON from the database) back into matcher input, defensively. */

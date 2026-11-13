@@ -56,9 +56,16 @@ export const env = {
   get pushEnabled() {
     return Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
   },
-  /** The AI intake assistant needs an Anthropic API key. */
+  /** Google Gemini API key for the recovery companion (https://aistudio.google.com/apikey). */
+  get geminiApiKey() {
+    return process.env.GEMINI_API_KEY;
+  },
+  /** Gemini model for the companion. Set GEMINI_MODEL to try another model from Google's list. */
+  get geminiModel() {
+    return process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  },
   get careAiEnabled() {
-    return Boolean(process.env.ANTHROPIC_API_KEY);
+    return Boolean(process.env.GEMINI_API_KEY);
   },
   get flutterwaveSecretKey() {
     return process.env.FLW_SECRET_KEY;

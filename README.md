@@ -198,7 +198,7 @@ Patients talk to an AI intake assistant, get matched with verified mental health
 
 ### How it works
 
-1. **Recovery companion (`/care`).** A chatbot (Claude, via `ANTHROPIC_API_KEY`) that people can talk to about cravings, drinking, drugs, betting, feelings, family and getting help. It isn't a clinician and doesn't diagnose. It only discusses addiction, recovery and related wellbeing, and politely declines anything else. That rule is in its prompt, with a backstop in `lib/care/topic.ts`. Along the way it learns what the person needs, so it can match them with a professional when they want one.
+1. **Recovery companion (`/care`).** A chatbot (Google Gemini, via `GEMINI_API_KEY`) that people can talk to about cravings, drinking, drugs, betting, feelings, family and getting help. It isn't a clinician and doesn't diagnose. It only discusses addiction, recovery and related wellbeing, and politely declines anything else. That rule is in its prompt, with a backstop in `lib/care/topic.ts`. Along the way it learns what the person needs, so it can match them with a professional when they want one.
 2. **Safety.** If the person mentions suicide, self-harm, overdose, seizures or another emergency, free crisis lines appear immediately. Two checks run: the AI's own judgement and a keyword list (`lib/care/safety.ts`, English, Luganda and Swahili). Crisis help is never behind the fee.
 3. **Matching.** A second AI call turns the conversation into a structured assessment. Plain code in `lib/care/matching.ts` then ranks verified professionals by specialty, need for medical review, language, session type and budget, and shows the reason for each match. The AI never picks a professional itself.
 4. **Booking and payment.** Each professional sets their own fee. The platform keeps a percentage, set by an admin (10% by default). The patient pays through Flutterwave (MTN/Airtel Mobile Money or card).
@@ -222,7 +222,9 @@ Patients talk to an AI intake assistant, get matched with verified mental health
    ```
 
    The admin page is at `/admin`. From there you verify professionals, set the platform fee, review uploaded resources, record manual payments and record refunds.
-3. **AI.** Set `ANTHROPIC_API_KEY`. Each intake costs a few cents, and limits keep costs predictable: 5 new conversations per person per day, and 24 messages per conversation.
+3. **AI (Google Gemini).** Create a key at <https://aistudio.google.com/apikey> and set `GEMINI_API_KEY`. The default model is `gemini-2.5-flash`; set `GEMINI_MODEL` to change it. Limits keep costs predictable: 5 new conversations per person per day, and 40 messages per conversation.
+   - **Privacy:** on Google's free tier, Google may use what people type to improve its products. Health conversations should only go through a paid Google Cloud billing account, where Google doesn't use inputs for product improvement. Check Google's current terms before launch.
+   - Safety filters are set to block only high-probability harm, so recovery talk about drugs and alcohol isn't refused. The app's own crisis and topic rules still apply.
 4. **Flutterwave.**
    - Set `FLW_SECRET_KEY` and `SUPABASE_SECRET_KEY`. Use the **test** secret key (`FLWSECK_TEST-…`) until you're ready for real money.
    - In the Flutterwave dashboard, go to **Settings → Webhooks**. Set the URL to `https://<your site>/api/flutterwave/webhook`, and set the secret hash to the same value as `FLW_WEBHOOK_HASH`.
