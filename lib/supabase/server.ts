@@ -42,3 +42,17 @@ export function createServiceClient() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
+
+/**
+ * Marks an account's email as confirmed, so it never has to wait on a confirmation email.
+ * Needs the service-role key; returns false (never throws) when the key is missing or rejected.
+ */
+export async function confirmUserEmail(userId: string): Promise<boolean> {
+  if (!env.supabaseSecretKey) return false;
+  try {
+    const { error } = await createServiceClient().auth.admin.updateUserById(userId, { email_confirm: true });
+    return !error;
+  } catch {
+    return false;
+  }
+}

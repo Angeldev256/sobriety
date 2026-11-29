@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { confirmProviderVerifiedUser } from "@/lib/auth-providers";
 import { isSupabaseConfigured } from "@/lib/env";
 import { safeNextPath } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/server";
@@ -25,10 +26,12 @@ export async function GET(request: NextRequest) {
 
   try {
     const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      if (next === "/reset-password") return NextResponse.redirect(`${origin}/reset-password`);
-      return NextResponse.redirect(`${origin}/auth/welcome?next=${encodeURIComponent(next)}`);
+      // Google verified this address; make sure Supabase isn't waiting on a confirmation email.
+      if (data.user) await confirmProviderVerifiedUser(data.user);
+      // Straight into the app (or the page they were heading for) — no extra hop in between.
+      return NextResponse.redirect(`${origin}${next}`);
     }
   } catch {
     // A dropped connection is handled the same way as a link that didn't work.

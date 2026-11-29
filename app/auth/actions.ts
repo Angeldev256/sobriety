@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { env, isSupabaseConfigured, NOT_CONFIGURED_MESSAGE } from "@/lib/env";
 import { safeNextPath } from "@/lib/safe-redirect";
-import { createClient } from "@/lib/supabase/server";
+import { confirmUserEmail, createClient } from "@/lib/supabase/server";
 import { emailOnlySchema, fieldErrorsOf, newPasswordSchema, signInSchema, signUpSchema, type ActionState } from "@/lib/validations";
 
 // Supabase Auth rate-limits sign-in, sign-up and email sends per IP and per address, and
@@ -80,7 +80,14 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   if (error) return { ok: false, message: friendly(error.message, error.status) };
 
   // Email confirmation turned off in Supabase → we already have a session.
-  if (data.session) redirect(`/auth/welcome?next=${encodeURIComponent(next)}`);
+  if (data.session) redirect(next);
+
+  // Email confirmation is on: confirm the new address ourselves and sign them in, so creating an
+  // account lands in the app instead of waiting on a confirmation email.
+  if (data.user && (await confirmUserEmail(data.user.id))) {
+    const signedIn = await guarded(async () => (await createClient()).auth.signInWithPassword(parsed.data));
+    if (!isFailure(signedIn) && !signedIn.error) redirect(next);
+  }
 
   return {
     ok: true,
