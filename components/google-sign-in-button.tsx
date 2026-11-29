@@ -23,7 +23,15 @@ export function GoogleSignInButton({ next }: { next: string }) {
           queryParams: { prompt: "select_account" },
         },
       });
-      if (error) throw error;
+      if (error) {
+        setError(
+          /not enabled|unsupported provider|provider/i.test(error.message)
+            ? "Google sign-in isn't set up for this app yet. Please use your email and password for now."
+            : "We couldn't start Google sign-in. Please try again, or use your email and password.",
+        );
+        setPending(false);
+        return;
+      }
     } catch {
       setError("Couldn't reach Google. Check your connection and try again.");
       setPending(false);

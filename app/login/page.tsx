@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { SignInForm, SignUpForm } from "@/components/auth/auth-forms";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
+import { isGoogleAuthEnabled } from "@/lib/auth-providers";
 import { isSupabaseConfigured } from "@/lib/env";
 import { safeNextPath } from "@/lib/safe-redirect";
 
@@ -11,6 +12,8 @@ export const metadata: Metadata = { title: "Sign in" };
 const ERRORS: Record<string, string> = {
   auth: "We couldn't sign you in. Please try again.",
   link: "That link has expired or was opened in a different browser. Please sign in, or request a new link.",
+  denied: "Google sign-in was cancelled. You can try again, or sign in with your email and password.",
+  google: "We couldn't finish signing you in with Google. Please try again, or use your email and password.",
 };
 
 const PAGE_LABELS: Record<string, string> = {
@@ -30,6 +33,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const next = safeNextPath(rawNext);
   const mode = params.mode === "signup" ? "signup" : "signin";
   const error = typeof params.error === "string" ? ERRORS[params.error] : undefined;
+  const googleEnabled = await isGoogleAuthEnabled();
   const nextPath = next.split("?")[0];
   const isInvite = Boolean(rawNext) && nextPath.startsWith("/support/invite/");
   const gatedFeature = rawNext && !isInvite ? Object.entries(PAGE_LABELS).find(([k]) => nextPath === k || nextPath.startsWith(`${k}/`))?.[1] : undefined;
@@ -94,7 +98,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
 
       <div className="mt-8">{mode === "signup" ? <SignUpForm next={next} /> : <SignInForm next={next} />}</div>
 
-      {process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true" && (
+      {googleEnabled && (
         <>
           <div className="my-8 flex items-center gap-4 text-xs text-muted" aria-hidden>
             <span className="h-px flex-1 bg-border" />

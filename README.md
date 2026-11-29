@@ -108,7 +108,7 @@ npm install
 
 **Use the project URL, not the REST URL:** `NEXT_PUBLIC_SUPABASE_URL` should be `https://<ref>.supabase.co`, with nothing after `.co`. The app strips a pasted `/rest/v1/` automatically, but it's best to keep the value clean.
 
-**Google (optional):** once the provider below is enabled, set `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true`. The Google button stays hidden until then.
+**Google (optional):** the "Continue with Google" button appears automatically once the provider is enabled in Supabase — the app checks the project's public auth settings. To force it on or off, set `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true` / `false`.
 
 1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create an **OAuth client ID** of type **Web application**. You'll need to configure the OAuth consent screen first if you haven't.
    - **Authorized JavaScript origins:** `http://localhost:3000` and your production URL.
