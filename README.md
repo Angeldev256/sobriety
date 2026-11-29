@@ -141,6 +141,23 @@ Open <http://localhost:3000>.
 | `npm test` | Unit tests (streaks, milestones, sober time, time zones) |
 | `npm run typecheck` / `npm run lint` | Static checks |
 | `npm run icons` | Regenerate the PWA icons |
+| `npm run seed:sample` | Add the demo admin, therapists, member and sample content (see below) |
+
+## Sample data
+
+`npm run seed:sample` creates a demo admin, three verified therapists and one member, with a support circle, bookings, chat and a few resources, so `/admin`, `/pro`, `/care`, `/help`, `/support` and `/resources` aren't empty. It reads `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` from `.env.local`, so run the migrations first (see Setup). The service key is used only by this script and never reaches the browser. It is safe to re-run: the demo accounts are reused and their sample rows are rebuilt.
+
+| Role | Email | Password | Where to look |
+|------|-------|----------|---------------|
+| Admin | `admin@sobrietytracker.ug` | `Recovery2026!` | `/admin` — verify professionals, resources, payments |
+| Therapist (psychiatrist) | `sarah.nakamya@sobrietytracker.ug` | `Recovery2026!` | `/pro`, matching on `/care` |
+| Therapist (counsellor, Brian's helper) | `moses.okello@sobrietytracker.ug` | `Recovery2026!` | `/pro`, `/support`, `/help` |
+| Therapist (clinical psychologist) | `grace.atim@sobrietytracker.ug` | `Recovery2026!` | `/pro`, matching on `/care` |
+| Member | `brian@sobrietytracker.ug` | `Recovery2026!` | `/care`, `/help`, `/support`, 45 days sober |
+
+- **These accounts are for local and demo use only.** Delete them in Supabase before going live, and never use this password on a real deployment.
+- Set `SEED_PASSWORD` to choose a different password for all five accounts.
+- Brian's tracker is 45 days sober on alcohol, Moses is his preferred helper, and he has one paid session with Moses plus one booking awaiting payment with Grace. One resource is left pending so the admin review queue has something in it.
 
 ## Notifications
 
